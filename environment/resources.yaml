@@ -1,0 +1,40 @@
+skill:
+  name: scifig-continuity-guard
+  version: "2.1.0"
+  domain: scientific-figure-local-edit
+  entrypoint: SKILL.md
+
+runtime:
+  workdir: /app/work
+  input_dir: /input
+  output_dir: /app/output
+  result_metadata: /app/output/result.json
+  stdout_json_cap_bytes: 2048
+  result_json_cap_bytes: 20500
+
+scripts:
+  primary_cli: scripts/lineage_guard_cli.py
+  modules:
+    - scripts/continuity_suite/__init__.py
+    - scripts/continuity_suite/lineage_resolver.py
+    - scripts/continuity_suite/pixel_compositor.py
+    - scripts/continuity_suite/vector_surgeon.py
+    - scripts/continuity_suite/delivery_auditor.py
+
+references:
+  - references/LINEAGE_AND_PIXEL_LOCK.md
+  - references/SURGICAL_OPS_AND_AUDIT.md
+
+capabilities:
+  dual_path_raster:
+    path_a: native_image_edit_with_registration_and_mask_lock
+    path_b: deterministic_cross_res_transplant_and_surgical_ops
+  vector_svg:
+    whitelist_ops: [replace_text, set_attr, replace_style, replace_node]
+    preview_render_chain: [cairosvg, fitz, rsvg-convert, pillow_2x]
+  optional_python_deps:
+    - Pillow
+    - numpy
+    - scipy
+    - cairosvg
+    - fitz
