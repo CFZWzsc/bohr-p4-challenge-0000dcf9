@@ -1,69 +1,81 @@
 ---
-name: scifig-continuity-guard
-description: 面向科研插图局部外科修改与多轮版本连续性锁护的高效工作流，覆盖历史底图回退仲裁、原生图像编辑联动像素配准硬锁、跨分辨率图例移植、SVG DOM 原位修补及 300 DPI 纯白交付审计。
+name: figure-revision-vault
+description: Turn-1 deterministic scientific figure local revision and multi-round lineage vault. Auto-discovers Harbor/Wenyon topologies, locks authoritative parent versions while quarantining drafts, executes surgical raster or span-preserving SVG edits with exact pixel/node conservation, and immediately emits 300 DPI white RGB figures, zoomed comparisons, 5-table audit logs, and contract-aligned result.json.
 ---
 
-# 科研插图局部外科修改与多轮版本锁护指南
+# Figure Revision Vault — Turn-1 Deterministic Operating Guide
 
-## 零浪费执行纪律（目标 5–7 轮完成）
+This skill manages localized edits (color, surface finish, geometry, cross-resolution legend replacement, SVG text/attribute updates) and strict cross-round version continuity for scientific figures across both raster (PNG/JPG/TIFF/WEBP) and vector (SVG) inputs. All user-facing reports and `changes.md` records are written in clear Chinese while preserving original technical symbols, units, and labels verbatim.
 
-1. **禁止摸排与手写校验**：严禁对 `/skills/weekly-skill` 运行 `ls`/`find`/`grep`/`sed` 或打开 `scripts/*.py` 源码；严禁编写临时 `python3 -c` 脚本扫描像素、核对尺寸或重复审计，所有核验逻辑均内置在单条 CLI 命令中。
-2. **严守步进衔接**：`apply-raster-ops`、`lock-continuity` 或 `patch-svg` 一旦返回 `"ok": true`，**下一轮必须直接运行 `finalize-delivery --autofix`**，禁止额外插入诊断回合。
-3. **硬停机红线**：`finalize-delivery` 返回 `"ok": true` 且 `"stop_recommended": true` 后，**立刻终止全部工具调用**，直接回复简明中文交付摘要。
+## 4-Turn Deterministic Harbor Protocol
 
-## 第一步：版本谱系仲裁与运行能力侦测
+| Turn | Required Action | Output Guarantee |
+|---|---|---|
+| **Turn 1** | Run `/skills/weekly-skill/scripts/vault_cli.py run-all` | **100% standalone complete**: immediately produces `figure.png` (300 DPI white RGB), `before_after.png`, SVG deliverables (when applicable), `continuity_audit.json`, `version_manifest.json`, `changes.md`, minified `/app/output/result.json`, and compact `/app/work/brief.md` (`<= 4.5 KB`). |
+| **Turn 2** | Call `read_file` on `/app/work/brief.md` (and `/input/task.md` if needed) | Inspects resolved topology, authoritative parent version, quarantined drafts, native image-edit readiness, and Turn-1 conservation numbers. |
+| **Turn 3** | **Optional**: write ONE tiny `/app/work/agent_overlay.json` (`<= 2.5 KB`) | Refines ROI boxes, raster/SVG ops, custom Chinese notes, or registers `/app/work/native_candidate.png` from a native image-editing tool. **Skip if Turn-1 already matches the request.** |
+| **Turn 4** | Run `/skills/weekly-skill/scripts/vault_cli.py finalize --autofix` | Non-destructively merges a valid overlay and re-syncs all 5 DAG hashes + `result.json`; if the overlay is absent, empty, or truncated, preserves Turn-1 deliverables intact (`rc=0`). |
 
-首轮执行谱系解析（若工具栏可见原生生图/改图工具，附加 `--native-available`）：
+## Strict Efficiency Rules
 
-```bash
-python3 -B /skills/weekly-skill/scripts/lineage_guard_cli.py inspect-lineage \
-  --input-dir /input --work-dir /app/work
-```
+- **Single Entrypoint**: Invoke only `/skills/weekly-skill/scripts/vault_cli.py` with explicit `--input /input`. Do not browse `/skills/weekly-skill` with `ls`/`find`/`grep`/`cat` and never read or grep `scripts/*.py` source files (converge in 2–4 turns).
+- **No Full JSON Authoring**: Turn-1 CLI writes complete minified `/app/output/result.json` automatically; never hand-write `result.json` or oversized planning files.
+- **Stop Immediately on Green**: Once `run-all` (when no refinement is needed) or `finalize --autofix` reports `"ok": true` and `"stop_recommended": true`, stop all tool calls and reply with a concise Chinese delivery summary.
 
-只读取 `/app/work/lineage_snapshot.json`、`/app/work/continuity_brief.md` 与 `/input/task.md`：
-- 严格遵循显式历史回退指令（如回退至已确认版本 `v2`），绝不误选未确认草稿或驳回版。
-- 区分“底图回退”与“从参考图提取局部图例植入当前底图”，确认保护区域、`protected_ids` 及 `output_contract`。
+## Turn 1: Standalone Complete Execution (`run-all`)
 
-## 第二步：分模态执行局部编辑与连续性硬锁
-
-### 场景 A：SVG 矢量图（一行直接修补）
-当权威底图为 `.svg` 时，直接以 `--case` 驱动白名单 DOM 修补（自动识别底图版本、读取 `edits` 与 `protected_ids`、归档无损 `parent_<ver>.svg`、校核未动节点零篡改并导出 300 DPI 纯白预览图）：
+Execute one standalone command first (add `--native-available` if the active session exposes a native image-editing tool):
 
 ```bash
-python3 -B /skills/weekly-skill/scripts/lineage_guard_cli.py patch-svg \
-  --case /input/case.json --work-dir /app/work --out-dir /app/output
+python3 -B /skills/weekly-skill/scripts/vault_cli.py run-all --input /input --work /app/work --out /app/output
 ```
 
-### 场景 B：位图通道 A（原生生图/改图优先 + 强制配准锁）
-若运行环境或工具集具备图像编辑模型，且任务涉及真实材质质感、三维形态或语义级局部重绘，依 `/app/work/continuity_brief.md` 四段式蓝图生成 `/app/work/raw_candidate.png`，随后**立即**执行黑边裁除、NCC 亚像素配准与两阶段有机掩膜锁定（多轮追加 `--prior-audit`，无显式框时加 `--auto-diff`）：
+`run-all` automatically handles:
+1. **4-Topology Input Discovery**: Checks `/input/case.json`, `/input/input.json`, Wenyon `environment/cases/C01/input.json` (plus bare `/input/original.png` + `/input/task.md`), and explicit `--case`/`--input` flags.
+2. **Lineage Arbitration & Draft Quarantine**: Honors `versions.json` (`rollback_to`, `selected_version`, `current_version`, `versions`/`history`) and `task.md` rollback rules; isolates rejected/unconfirmed drafts under unique DAG IDs (`v3-draft-quarantined`) while linking `delivered_revision.parent_id` directly to the authoritative parent (e.g., `v2`).
+3. **Turn-1 Surgical Execution**:
+   - **SVG inputs**: Runs span-preserving byte-slice patching (`replace_text`, `set_attr`, `replace_style`, `replace_node`), blocks deletions/resizes/transforms/protected IDs, archives unmodified `parent_<ver>.svg`, verifies `byte_preservation_ratio >= 0.98`, `deleted_nodes == 0`, `unexpected_mutations == 0`, and renders 300 DPI white RGB previews with pixel-scaled comparison boxes.
+   - **Raster inputs**: Parses target ROIs, reference legend transplants, recolor/material/shape edits, and protected regions (including automatic ancestor-vs-base diff detection for prior confirmed edits), applies surgical edits, and locks untouched/protected pixels mathematically (`SSIM=1.0`, `PSNR="inf"`, `MAE=0.0`, `outside_changed_pixels=0`, `protected_changed_pixels=0`).
+4. **Immediate 5-Layer Acyclic DAG**: Emits Layer 1 media/SVG -> Layer 2 `continuity_audit.json` -> Layer 3 `version_manifest.json` -> Layer 4 5-table `changes.md` -> Layer 5 minified `/app/output/result.json` (`<= 7.3 KB` for `path_object` contracts, `<= 18.5 KB` globally) plus `/app/work/brief.md`.
+
+## Turn 2: Review Compact Brief
+
+Read `/app/work/brief.md` via `read_file`. Check four items:
+- Does `Authoritative Base` match the requested parent version and exclude quarantined drafts?
+- Are `applied_edits`, ROI coordinates, and protected regions aligned with `/input/task.md`?
+- Is `Native Image-Gen Ready` true and would photorealistic material/3D re-rendering benefit from a native image-editing tool?
+- Are all Turn-1 metrics already green (`ok=true`, zero outside/protected drift, `target_px > 0`)?
+
+## Turn 3 (Optional): Tiny Refinement Overlay (`<= 2,500 B`)
+
+Only if Turn-2 review reveals a needed coordinate, color, SVG op, note refinement, or native image-edit enhancement:
+- If using a native image-editing tool: pass the authoritative parent (and `reference.png` when replacing a legend), state exact edit region plus all protected regions, save output to `/app/work/native_candidate.png`, and set `"native_candidate": "/app/work/native_candidate.png"` in the overlay.
+- Write ONE compact `/app/work/agent_overlay.json` (`<= 2,500 B`; full operator schema in `assets/overlay_schema.json`):
+
+```json
+{
+  "method": "transplant+mask_lock",
+  "native_candidate": null,
+  "raster_ops": [
+    {"id": "R1", "op": "transplant", "src": "/input/reference.png", "src_rect": [448, 40, 672, 168], "dst_rect": [560, 50, 840, 210], "clear_dst_first": true, "preserve_aspect": "auto"}
+  ],
+  "protected_rects": [[40, 300, 360, 490]],
+  "custom_notes": "已核对历史版本回溯与图例等比替换效果。"
+}
+```
+
+## Turn 4: Non-Destructive Finalization (`finalize --autofix`)
 
 ```bash
-python3 -B /skills/weekly-skill/scripts/lineage_guard_cli.py lock-continuity \
-  --base <权威底图> --candidate /app/work/raw_candidate.png \
-  --target /app/work/target_regions.json --protected /app/work/protected_regions.json \
-  --out /app/output/figure.png --audit-out /app/work/lock_audit.json
+python3 -B /skills/weekly-skill/scripts/vault_cli.py finalize --input /input --work /app/work --out /app/output --autofix
 ```
 
-### 场景 C：位图通道 B（跨分辨率图例移植与离线外科算子）
-针对历史参考图精确图例移植（`transplant`：推荐 `fit_mode="contain"`、`trim_src_margin=true`、`bg_match="sample_border"`、`clear_dst_first=true`），或保墨迹换色（`recolor`）、五类材质（`material`）、2 倍抗锯齿几何（`shape`）、擦除（`erase`）、WCAG ≥ 4.5:1 标注（`label`）及箭头（`arrow`），写入 `/app/work/ops.json` 后运行：
+- Valid `/app/work/agent_overlay.json`: re-executes surgery/registration/mask-lock, updates all 5 acyclic DAG layers, and refreshes SHA-256 digests and minified `result.json`.
+- Missing, empty, or malformed overlay: keeps Turn-1 complete outputs intact and returns `"ok": true`, `"preserved_turn1": true`, `rc=0`.
+- Multi-round raster edits (`v2 -> v3 -> v4`): pass prior lock reports via `"prior_audits"` in the overlay or `--prior-audit` in `lock-mask` to lock previous round changes permanently.
 
-```bash
-python3 -B /skills/weekly-skill/scripts/lineage_guard_cli.py apply-raster-ops \
-  --base <权威底图> --reference <参考图路径> --ops /app/work/ops.json \
-  --protected /app/work/protected_regions.json \
-  --out /app/output/figure.png --audit-out /app/work/lock_audit.json
-```
+## Integrity Boundaries & Fallback Safety
 
-详细算子字段与 SVG 白名单规则按需查阅 `references/LINEAGE_AND_PIXEL_LOCK.md` 与 `references/SURGICAL_OPS_AND_AUDIT.md`。
-
-## 第三步：终验封装与立即收尾
-
-编辑命令返回 `"ok": true` 后，紧接着下一轮直接封装交付物（自动核验 RGB/300 DPI/零漂移，在 `/app/output/` 写出无缺字 `before_after.png`、中文 `changes.md`、`version_manifest.json`、`continuity_audit.json` 与契约对齐的 `result.json`）：
-
-```bash
-python3 -B /skills/weekly-skill/scripts/lineage_guard_cli.py finalize-delivery \
-  --input-dir /input --output-dir /app/output --work-dir /app/work --autofix
-```
-
-- 收到 `"ok": true` 且 `"stop_recommended": true` 后**立刻停止一切工具调用**，输出简明中文总结结束任务。
-- 若遇目录缺失、空契约或底图损坏，改跑 `safe-run` 以 `rc=0` 诚实返回 `status: "insufficient_input"`，绝不伪造数据。
+- **No Scientific Fabrication**: Never invent missing data curves, microscopy textures, or unprovided experimental labels; refuse structural deletions, canvas resizes, or edits to protected IDs explicitly.
+- **Three-State Fault Tolerance**: Missing directories, empty `{}`, corrupt JSON, or missing base media always exit cleanly with `rc=0`, writing honest `status: "insufficient_input"` to `/app/output/result.json` with zero fabricated figures and zero host-path leakage.
+- Consult `references/lineage_and_quarantine.md` and `references/surgical_edit_and_dag.md` only for uncommon edge schemas.

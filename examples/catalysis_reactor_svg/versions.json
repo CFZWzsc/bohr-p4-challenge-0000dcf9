@@ -1,0 +1,10 @@
+{
+  "selected_version": "v2",
+  "current_image": "reactor_v2.svg",
+  "confirmed_edits": [
+    "v2 已核定底部热力学工况框 locked-thermo-v2（533 K / 4.0 MPa / 84.6% 选择性）与浅绿配色"
+  ],
+  "protected_ids": [
+    "locked-thermo-v2"
+  ]
+}

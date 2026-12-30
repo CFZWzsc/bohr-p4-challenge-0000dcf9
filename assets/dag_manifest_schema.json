@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RevisionVaultVersionManifestV3",
+  "description": "Layer-3 acyclic provenance manifest linking ancestors, authoritative parent, quarantined drafts, intermediate rounds, and delivered revision.",
+  "type": "object",
+  "required": [
+    "schema",
+    "dag_layer",
+    "case_id",
+    "modality",
+    "base_version",
+    "delivered_version",
+    "parent_file",
+    "delivered_revision",
+    "quarantined_versions",
+    "lineage_chain",
+    "layer1_and_layer2_artifacts"
+  ],
+  "properties": {
+    "schema": {"const": "revision_vault.version_manifest.v3"},
+    "dag_layer": {"const": 3},
+    "case_id": {"type": "string"},
+    "modality": {"type": "string", "enum": ["raster", "svg", "hybrid", "missing"]},
+    "base_version": {"type": "string"},
+    "delivered_version": {"type": "string"},
+    "historical_rollback": {"type": "boolean"},
+    "parent_file": {"type": "string", "pattern": "^[^/\\\\]+$"},
+    "parent_archive_file": {"type": "string"},
+    "delivered_revision": {
+      "type": "object",
+      "required": ["version", "role", "parent_id", "file", "inherited"],
+      "properties": {
+        "version": {"type": "string"},
+        "role": {"const": "delivered_revision"},
+        "parent_id": {"type": "string"},
+        "file": {"type": "string"},
+        "sha256": {"type": ["string", "null"]},
+        "inherited": {"type": "boolean"}
+      }
+    },
+    "quarantined_versions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["dag_id", "version", "file", "sha256", "reason"]
+      }
+    },
+    "lineage_chain": {"type": "array"},
+    "layer1_and_layer2_artifacts": {"type": "object"}
+  }
+}

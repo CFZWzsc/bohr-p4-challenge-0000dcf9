@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FigureRevisionVaultTurn3Overlay",
+  "description": "Compact optional Turn-3 refinement overlay (<= 2,500 UTF-8 bytes) merged non-destructively by vault_cli.py finalize --autofix.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "method": {
+      "type": "string",
+      "enum": [
+        "native_imggen+mask_lock",
+        "transplant+mask_lock",
+        "raster_ops+mask_lock",
+        "svg_span_dom_chain"
+      ]
+    },
+    "native_candidate": {
+      "type": ["string", "null"],
+      "description": "Optional path to a native image-editing candidate PNG (e.g. /app/work/native_candidate.png)."
+    },
+    "auto_diff_cluster": {
+      "type": "boolean",
+      "default": false
+    },
+    "noise_thresh": {
+      "type": "integer",
+      "minimum": 4,
+      "maximum": 64,
+      "default": 18
+    },
+    "feather": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 6,
+      "default": 2
+    },
+    "edit_rects": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "minItems": 4,
+        "maxItems": 4,
+        "items": {"type": "number"}
+      }
+    },
+    "protected_rects": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "minItems": 4,
+        "maxItems": 4,
+        "items": {"type": "number"}
+      }
+    },
+    "protected_ids": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "prior_audits": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "raster_ops": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["op"],
+        "properties": {
+          "id": {"type": "string"},
+          "op": {
+            "type": "string",
+            "enum": ["transplant", "recolor", "material", "shape", "erase", "label", "arrow"]
+          },
+          "src": {"type": "string"},
+          "src_rect": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "number"}},
+          "dst_rect": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "number"}},
+          "rect": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "number"}},
+          "to_color": {"type": "string"},
+          "from_color": {"type": "string"},
+          "material": {"type": "string"},
+          "shape": {"type": "string"},
+          "text": {"type": "string"},
+          "clear_dst_first": {"type": "boolean"},
+          "trim_src_margin": {"type": "boolean"},
+          "preserve_aspect": {"type": "string"},
+          "preserve_dark_ink": {"type": "boolean"}
+        }
+      }
+    },
+    "svg_ops": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["op", "target"],
+        "properties": {
+          "id": {"type": "string"},
+          "op": {"type": "string", "enum": ["replace_text", "set_attr", "replace_style", "replace_node"]},
+          "target": {"type": "string"},
+          "from": {"type": "string"},
+          "to": {"type": "string"},
+          "attribute": {"type": "string"},
+          "property": {"type": "string"}
+        }
+      }
+    },
+    "summary": {"type": "string"},
+    "custom_notes": {"type": "string"}
+  }
+}

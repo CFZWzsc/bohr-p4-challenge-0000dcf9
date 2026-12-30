@@ -1,0 +1,56 @@
+{
+  "case_id": "CATALYSIS-CO2-REACTOR-V2",
+  "title": "CO2 加氢微反应器催化路径图局部修订与版本锁护",
+  "figure": {
+    "path": "reactor_v2.svg"
+  },
+  "version": 2,
+  "protected_ids": [
+    "locked-thermo-v2"
+  ],
+  "allowed_ops": [
+    "replace_text",
+    "set_attr",
+    "replace_style",
+    "replace_node"
+  ],
+  "edits": [
+    {
+      "id": "C1",
+      "op": "replace_text",
+      "target": "active-site-label",
+      "from": "Cu/ZnO 床层",
+      "to": "Cu-In2O3 协同床层"
+    },
+    {
+      "id": "C2",
+      "op": "set_attr",
+      "target": "product-box",
+      "attribute": "fill",
+      "to": "#CFFAFE"
+    }
+  ],
+  "output_contract": {
+    "edited_svg": {
+      "type": "path",
+      "required": true,
+      "value": "figure-edited.svg"
+    },
+    "figure": {
+      "type": "path",
+      "required": true,
+      "value": "figure.png"
+    },
+    "comparison": {
+      "type": "path",
+      "required": true,
+      "value": "before_after.png"
+    },
+    "changes": {
+      "type": "path",
+      "required": true,
+      "value": "changes.md"
+    },
+    "status": "success | partial | insufficient_input | failed"
+  }
+}

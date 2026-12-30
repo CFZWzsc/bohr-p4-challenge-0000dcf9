@@ -1,0 +1,13 @@
+{
+  "allowed_operations": [
+    "replace_text",
+    "set_attr",
+    "replace_style",
+    "replace_node"
+  ],
+  "forbidden_operations": [
+    "delete_protected_node",
+    "resize_svg_canvas",
+    "mutate_locked_thermo_v2"
+  ]
+}

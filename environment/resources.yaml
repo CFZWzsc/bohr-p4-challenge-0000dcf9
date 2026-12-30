@@ -1,40 +1,34 @@
+format_version: "3.0"
 skill:
-  name: scifig-continuity-guard
-  version: "2.1.0"
-  domain: scientific-figure-local-edit
-  entrypoint: SKILL.md
-
-runtime:
-  workdir: /app/work
-  input_dir: /input
-  output_dir: /app/output
-  result_metadata: /app/output/result.json
-  stdout_json_cap_bytes: 2048
-  result_json_cap_bytes: 20500
-
-scripts:
-  primary_cli: scripts/lineage_guard_cli.py
-  modules:
-    - scripts/continuity_suite/__init__.py
-    - scripts/continuity_suite/lineage_resolver.py
-    - scripts/continuity_suite/pixel_compositor.py
-    - scripts/continuity_suite/vector_surgeon.py
-    - scripts/continuity_suite/delivery_auditor.py
-
-references:
-  - references/LINEAGE_AND_PIXEL_LOCK.md
-  - references/SURGICAL_OPS_AND_AUDIT.md
-
-capabilities:
-  dual_path_raster:
-    path_a: native_image_edit_with_registration_and_mask_lock
-    path_b: deterministic_cross_res_transplant_and_surgical_ops
-  vector_svg:
-    whitelist_ops: [replace_text, set_attr, replace_style, replace_node]
-    preview_render_chain: [cairosvg, fitz, rsvg-convert, pillow_2x]
-  optional_python_deps:
-    - Pillow
-    - numpy
-    - scipy
-    - cairosvg
-    - fitz
+  name: figure-revision-vault
+  cli: /skills/weekly-skill/scripts/vault_cli.py
+  module_root: /skills/weekly-skill/scripts/revision_vault
+execution_model:
+  turn1_standalone_complete: true
+  turn1_command: "python3 -B /skills/weekly-skill/scripts/vault_cli.py run-all --input /input --work /app/work --out /app/output"
+  turn4_command: "python3 -B /skills/weekly-skill/scripts/vault_cli.py finalize --input /input --work /app/work --out /app/output --autofix"
+  input_topologies:
+    - /input/case.json
+    - /input/input.json
+    - environment/cases/C01/input.json
+    - explicit_cli_flags_and_bare_media_dir
+  overlay_file: /app/work/agent_overlay.json
+  brief_file: /app/work/brief.md
+  brief_max_bytes: 4500
+  overlay_max_bytes: 2500
+deliverable_contracts:
+  provenance_layers: 5
+  acyclic_single_pass: true
+  canonical_raster: "exact_wh_300dpi_white_rgb"
+  raster_zero_drift: "ssim=1.0,psnr=inf,mae=0.0,outside_px=0,protected_px=0"
+  svg_preservation: "byte_ratio>=0.98,deleted_nodes=0,unexpected_mutations=0"
+  result_json_limits:
+    path_object_max_bytes: 7300
+    global_max_bytes: 18500
+  three_state_exit_code: 0
+package_constraints:
+  max_text_files: 50
+  max_file_bytes: 512000
+  max_package_bytes: 2097152
+  utf8_only: true
+  symlinks: false

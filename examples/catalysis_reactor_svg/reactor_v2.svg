@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 520" width="920" height="520">
+  <rect id="canvas-backdrop" x="0" y="0" width="920" height="520" fill="#FFFFFF"/>
+  <text id="diagram-heading" x="460" y="42" text-anchor="middle" font-size="20" font-weight="bold" fill="#0F172A">CO2 Hydrogenation Micro-Reactor Pathway (v2)</text>
+  <g id="feedstock-stage">
+    <rect id="feed-box" x="48" y="96" width="210" height="118" rx="14" fill="#F1F5F9" stroke="#475569" stroke-width="2"/>
+    <text id="feed-label" x="153" y="160" text-anchor="middle" font-size="16" fill="#0F172A">CO2 + 3 H2 Feed</text>
+  </g>
+  <line id="arrow-feed-cat" x1="258" y1="155" x2="344" y2="155" stroke="#334155" stroke-width="2.5"/>
+  <g id="catalyst-stage">
+    <rect id="cat-box" x="348" y="96" width="224" height="118" rx="14" fill="#FEF3C7" stroke="#B45309" stroke-width="2.5"/>
+    <text id="active-site-label" x="460" y="160" text-anchor="middle" font-size="16" fill="#78350F">Cu/ZnO 床层</text>
+  </g>
+  <line id="arrow-cat-prod" x1="572" y1="155" x2="658" y2="155" stroke="#334155" stroke-width="2.5"/>
+  <g id="product-stage">
+    <rect id="product-box" x="662" y="96" width="210" height="118" rx="14" fill="#FEE2E2" stroke="#0E7490" stroke-width="2.5"/>
+    <text id="product-label" x="767" y="160" text-anchor="middle" font-size="16" fill="#0F172A">CH3OH + H2O</text>
+  </g>
+  <g id="locked-thermo-v2">
+    <rect id="thermo-frame" x="48" y="292" width="824" height="156" rx="12" fill="#ECFDF5" stroke="#059669" stroke-width="2"/>
+    <text id="thermo-title" x="72" y="334" font-size="16" font-weight="bold" fill="#065F46">v2 Verified Operating Window (Protected)</text>
+    <text id="thermo-metrics" x="72" y="376" font-size="14" fill="#047857">T = 533 K | P = 4.0 MPa | GHSV = 12000 mL g-1 h-1 | Selectivity = 84.6%</text>
+    <text id="thermo-note" x="72" y="414" font-size="13" fill="#065F46">Confirmed in v2 review; must remain bit-exact in v3 delivery.</text>
+  </g>
+</svg>
