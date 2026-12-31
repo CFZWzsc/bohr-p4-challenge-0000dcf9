@@ -1,4 +1,4 @@
-"""Clean-room Wave-3 D0005 Turn-1 Deterministic Figure Revision Vault."""
+"""Clean-room Wave-4 D0006 Paradigm-2 Figure Revision Vault (3-Stage Native Priority + Unedited Mask Lock)."""
 
 from __future__ import annotations
 
@@ -12,4 +12,4 @@ __all__ = (
     "dag_emitter",
 )
 
-__version__: str = "3.0.0-d0005"
+__version__: str = "4.0.0-d0006-p2"

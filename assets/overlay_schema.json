@@ -1,22 +1,35 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "FigureRevisionVaultTurn3Overlay",
-  "description": "Compact optional Turn-3 refinement overlay (<= 2,500 UTF-8 bytes) merged non-destructively by vault_cli.py finalize --autofix.",
+  "title": "FigureRevisionVaultEditDirectiveV4",
+  "description": "Concise Turn-2 LLM-verified edit directive (/app/work/c000_edit_directive.json, <= 8,500 UTF-8 bytes) consumed by vault_cli.py compose-fallback and finalize.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
+    "parent_id": {
+      "type": "string",
+      "description": "Confirmed authoritative parent version ID (e.g. v2)."
+    },
+    "quarantined_ids": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Rejected or unconfirmed draft DAG IDs excluded from lineage (e.g. v3-draft-quarantined)."
+    },
+    "edit_mode": {
+      "type": "string",
+      "enum": ["native_imggen", "surgical_fallback", "svg_dom_primary"]
+    },
     "method": {
       "type": "string",
       "enum": [
-        "native_imggen+mask_lock",
-        "transplant+mask_lock",
-        "raster_ops+mask_lock",
+        "native_imggen+unedited_mask_lock",
+        "transplant+unedited_mask_lock",
+        "surgical_fallback+unedited_mask_lock",
         "svg_span_dom_chain"
       ]
     },
-    "native_candidate": {
+    "native_canvas": {
       "type": ["string", "null"],
-      "description": "Optional path to a native image-editing candidate PNG (e.g. /app/work/native_candidate.png)."
+      "description": "Optional path to a native image-editing canvas PNG (default /app/work/c000_native_canvas.png)."
     },
     "auto_diff_cluster": {
       "type": "boolean",

@@ -173,24 +173,36 @@ class ComparisonBoardComposer:
         panel_w: int,
         panel_h: int,
         placed: list[tuple[int, int, int, int]],
+        panel_img: Any = None,
         bw: int = 44,
         bh: int = 20,
     ) -> tuple[int, int, int, int]:
         candidates: tuple[tuple[int, int, int, int], ...] = (
-            # Prefer exterior above top-left corner (keeps inner panel titles unobstructed)
+            # Prefer exterior above top-left corner, then exterior above top-right corner, then below corners
             (bx[0], bx[1] - bh - 3, bx[0] + bw, bx[1] - 3),
-            # Exterior above top-right corner
             (bx[2] - bw, bx[1] - bh - 3, bx[2], bx[1] - 3),
-            # Exterior below bottom-left corner
-            (bx[0], bx[3] + 3, bx[0] + bw, bx[3] + bh + 3),
-            # Exterior below bottom-right corner
             (bx[2] - bw, bx[3] + 3, bx[2], bx[3] + bh + 3),
-            # Fallback inside top-right corner (away from top-left labels)
+            (bx[0], bx[3] + 3, bx[0] + bw, bx[3] + bh + 3),
             (bx[2] - bw - 2, bx[1] + 2, bx[2] - 2, bx[1] + bh + 2),
         )
         max_x: int = ox + panel_w
         max_y: int = py0 + panel_h + 18
-        for cx0, cy0, cx1, cy1 in candidates:
+
+        def _ink_score(rect: tuple[int, int, int, int]) -> int:
+            if panel_img is None:
+                return 0
+            rx0: int = max(0, rect[0] - ox)
+            ry0: int = max(0, rect[1] - py0)
+            rx1: int = min(panel_w, rect[2] - ox)
+            ry1: int = min(panel_h, rect[3] - py0)
+            if rx1 <= rx0 or ry1 <= ry0:
+                return 0
+            crop = panel_img.crop((rx0, ry0, rx1, ry1))
+            return sum(1 for r, g, b in crop.getdata() if r < 220 or g < 220 or b < 220)
+
+        best_rect: tuple[int, int, int, int] | None = None
+        best_cost: tuple[int, int] = (10**9, 10**9)
+        for idx_c, (cx0, cy0, _cx1, _cy1) in enumerate(candidates):
             cx0_c = max(ox, min(cx0, max_x - bw))
             cx1_c = cx0_c + bw
             cy0_c = max(py0 - 22, min(cy0, max_y - bh))
@@ -199,11 +211,21 @@ class ComparisonBoardComposer:
                 cx0_c < px1 and cx1_c > px0 and cy0_c < py1_o and cy1_c > py0_o
                 for px0, py0_o, px1, py1_o in placed
             )
-            if not overlaps:
-                rect = (cx0_c, cy0_c, cx1_c, cy1_c)
-                placed.append(rect)
-                return rect
-        # Shift right if all default anchors collided
+            if overlaps:
+                continue
+            cand_rect = (cx0_c, cy0_c, cx1_c, cy1_c)
+            ink = _ink_score(cand_rect)
+            # Zero-ink slot wins immediately; otherwise minimize occluded ink pixels (tie-break by slot priority)
+            cost = (0 if ink <= 6 else ink, idx_c)
+            if cost < best_cost:
+                best_cost = cost
+                best_rect = cand_rect
+            if cost[0] == 0:
+                break
+
+        if best_rect is not None:
+            placed.append(best_rect)
+            return best_rect
         fallback = (max(ox, min(bx[0] + len(placed) * (bw + 4), max_x - bw)), max(py0 - 20, bx[1] - bh - 2))
         rect = (fallback[0], fallback[1], fallback[0] + bw, fallback[1] + bh)
         placed.append(rect)
@@ -281,13 +303,13 @@ class ComparisonBoardComposer:
         dedup_prot: list[RectBox] = cls._dedupe_boxes_iou(protected_rects, orig_w, orig_h, iou_thresh=0.70)
 
         # Annotate [E] solid crimson/amber edit boxes and [P] dashed teal protected boxes on BOTH panels
-        for ox in (lx0, rx0):
+        for ox, p_im in ((lx0, left_im), (rx0, right_im)):
             placed_badges: list[tuple[int, int, int, int]] = []
             for idx, c in enumerate(dedup_edit, start=1):
                 bx = (ox + int(round(c.x0 * scale)), py0 + int(round(c.y0 * scale)), ox + int(round(c.x1 * scale)), py0 + int(round(c.y1 * scale)))
                 draw.rectangle(bx, outline=(220, 38, 38), width=3)
                 tag = f"[E{idx}]"
-                bg_r = cls._place_badge(bx, ox, py0, panel_w, panel_h, placed_badges)
+                bg_r = cls._place_badge(bx, ox, py0, panel_w, panel_h, placed_badges, panel_img=p_im)
                 draw.rectangle(list(bg_r), fill=(220, 38, 38))
                 draw.text((bg_r[0] + 4, bg_r[1] + 2), tag, fill=(255, 255, 255), font=badge_font)
 
@@ -295,7 +317,7 @@ class ComparisonBoardComposer:
                 bx = (ox + int(round(c.x0 * scale)), py0 + int(round(c.y0 * scale)), ox + int(round(c.x1 * scale)), py0 + int(round(c.y1 * scale)))
                 cls._draw_dashed_rect(draw, bx, color=(13, 148, 136), width=3, dash=9)
                 tag = f"[P{idx}]"
-                bg_r = cls._place_badge(bx, ox, py0, panel_w, panel_h, placed_badges)
+                bg_r = cls._place_badge(bx, ox, py0, panel_w, panel_h, placed_badges, panel_img=p_im)
                 draw.rectangle(list(bg_r), fill=(13, 148, 136))
                 draw.text((bg_r[0] + 4, bg_r[1] + 2), tag, fill=(255, 255, 255), font=badge_font)
 

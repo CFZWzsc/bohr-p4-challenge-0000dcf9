@@ -15,8 +15,22 @@ MAX_INPUT_JSON_BYTES: int = 16 * 1024 * 1024
 CANONICAL_DPI: tuple[float, float] = (300.0, 300.0)
 RESULT_HARD_LIMIT_BYTES: int = 18_500
 RESULT_PATH_OBJ_BUDGET_BYTES: int = 7_300
-BRIEF_BUDGET_BYTES: int = 4_400
-OVERLAY_BUDGET_BYTES: int = 2_500
+BRIEF_BUDGET_BYTES: int = 4_450
+DIRECTIVE_BUDGET_BYTES: int = 8_500
+
+WORK_RUN_STATE_FILE: str = "c000_run_state.json"
+WORK_MASK_SPEC_FILE: str = "c000_mask_spec.json"
+WORK_UNEDITED_MASK_FILE: str = "c000_unedited_mask.png"
+WORK_PROBE_BRIEF_FILE: str = "c000_probe_brief.md"
+WORK_EDIT_DIRECTIVE_FILE: str = "c000_edit_directive.json"
+WORK_BASELINE_CANVAS_FILE: str = "c000_baseline_canvas.png"
+WORK_NATIVE_CANVAS_FILE: str = "c000_native_canvas.png"
+WORK_SVG_STAGED_FILE: str = "c000_svg_staged.svg"
+WORK_SVG_PREVIEW_FILE: str = "c000_svg_parent_preview.png"
+WORK_LOCK_AUDIT_FILE: str = "c000_lock_audit.json"
+WORK_SVG_AUDIT_FILE: str = "c000_svg_audit.json"
+WORK_LINEAGE_SNAPSHOT_FILE: str = "c000_lineage_snapshot.json"
+WORK_ROUND_LOCK_GLOB: str = "c000_round*_lock.json"
 
 
 class Modality(str, Enum):
@@ -132,7 +146,7 @@ class RectBox:
                     coords = [float(a), float(b), float(a) + float(w), float(b) + float(h)]
                 except (TypeError, ValueError):
                     return None
-            case {"rect": inner} | {"bbox": inner} | {"box": inner}:
+            case {"rect": inner} | {"bbox": inner} | {"box": inner} | {"norm_bbox": inner}:
                 return cls.from_raw(inner, canvas_w=canvas_w, canvas_h=canvas_h)
             case str() as txt:
                 nums: list[str] = re.findall(r"-?\d+(?:\.\d+)?", txt)
@@ -186,10 +200,51 @@ class QuarantinedArtifact:
 
 @dataclass(frozen=True, slots=True)
 class RuntimeCapability:
-    native_imggen_ready: bool
+    detected_in_env: bool = False
     detected_tools: tuple[str, ...] = ()
     resources_excerpt: tuple[str, ...] = ()
     redacted_env_hints: tuple[str, ...] = ()
+
+    @property
+    def native_imggen_ready(self) -> bool:
+        return self.detected_in_env
+
+
+@dataclass(frozen=True, slots=True)
+class UneditedMaskSpec:
+    case_id: str
+    modality: str
+    base_version: str
+    base_file: str
+    base_size: tuple[int, int]
+    editable_rects: tuple[RectBox, ...] = ()
+    protected_rects: tuple[RectBox, ...] = ()
+    prior_inherited_rects: tuple[RectBox, ...] = ()
+    protected_ids: tuple[str, ...] = ()
+    mask_png_file: str | None = None
+    mask_sha256: str = ""
+    locked_pixels: int = 0
+    editable_pixels: int = 0
+    locked_ratio: float = 1.0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema": "revision_vault.c000_mask_spec.v4",
+            "case_id": self.case_id,
+            "modality": self.modality,
+            "base_version": self.base_version,
+            "base_file": self.base_file,
+            "base_size": list(self.base_size),
+            "editable_rects": [r.as_list() for r in self.editable_rects],
+            "protected_rects": [r.as_list() for r in self.protected_rects],
+            "prior_inherited_rects": [r.as_list() for r in self.prior_inherited_rects],
+            "protected_ids": list(self.protected_ids),
+            "unedited_mask_png": self.mask_png_file,
+            "unedited_mask_sha256": self.mask_sha256,
+            "locked_pixels": self.locked_pixels,
+            "editable_pixels": self.editable_pixels,
+            "locked_ratio": round(self.locked_ratio, 6),
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -229,7 +284,7 @@ class CaseBlueprint:
     output_contract: Mapping[str, Any] = field(default_factory=dict)
     contract_bindings: tuple[ContractBinding, ...] = ()
     task_text: str = ""
-    runtime_cap: RuntimeCapability = field(default_factory=lambda: RuntimeCapability(False))
+    runtime_cap: RuntimeCapability = field(default_factory=RuntimeCapability)
     warnings: tuple[str, ...] = ()
 
 
@@ -259,6 +314,8 @@ class RasterLockReport:
     output_sha256: str
     measured_from_disk: bool = False
     applied_ops: tuple[dict[str, Any], ...] = ()
+    unedited_mask_sha256: str = ""
+    nonblank_rgb_300dpi: bool = True
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -284,6 +341,8 @@ class RasterLockReport:
             "target_p95_delta_e76": round(self.target_p95_delta_e76, 3),
             "lock_mode": self.lock_mode,
             "sha256": self.output_sha256,
+            "unedited_mask_sha256": self.unedited_mask_sha256,
+            "nonblank_rgb_300dpi": self.nonblank_rgb_300dpi,
             "measured_from_disk": self.measured_from_disk,
             "applied_ops": list(self.applied_ops),
         }
@@ -309,6 +368,8 @@ class SvgSurgeryReport:
     untouched_nodes_bit_exact: bool
     parent_preserved_exact: bool
     raster_backend: str
+    preserved_element_ids: tuple[str, ...] = ()
+    protected_node_snapshots: tuple[str, ...] = ()
     edit_boxes: tuple[RectBox, ...] = ()
     protected_boxes: tuple[RectBox, ...] = ()
 
@@ -325,6 +386,8 @@ class SvgSurgeryReport:
             "applied_edits": list(self.applied_edits),
             "refused_edits": list(self.refused_edits),
             "changed_element_ids": list(self.changed_element_ids),
+            "preserved_element_ids": list(self.preserved_element_ids),
+            "preserved_count": len(self.preserved_element_ids),
             "deleted_nodes": len(self.removed_elements),
             "unexpected_mutations": len(self.unexpected_mutations),
             "byte_preservation_ratio": round(self.byte_preservation_ratio, 6),
@@ -336,6 +399,8 @@ class SvgSurgeryReport:
             "raster_backend": self.raster_backend,
             "diff_report": {
                 "changed_element_ids": list(self.changed_element_ids),
+                "preserved_element_ids": list(self.preserved_element_ids),
+                "preserved_count": len(self.preserved_element_ids),
                 "removed": list(self.removed_elements),
                 "unexpected_mutations": list(self.unexpected_mutations),
                 "byte_preservation_ratio": round(self.byte_preservation_ratio, 6),

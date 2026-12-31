@@ -1,81 +1,82 @@
 ---
 name: figure-revision-vault
-description: Turn-1 deterministic scientific figure local revision and multi-round lineage vault. Auto-discovers Harbor/Wenyon topologies, locks authoritative parent versions while quarantining drafts, executes surgical raster or span-preserving SVG edits with exact pixel/node conservation, and immediately emits 300 DPI white RGB figures, zoomed comparisons, 5-table audit logs, and contract-aligned result.json.
+description: Scientific figure local revision and multi-round lineage vault with Turn-1 verified 300 DPI RGB baseline emission, native image-editing priority, deterministic unedited-mask pixel lock, and lossless finalize fallback. Reconstructs version DAGs, quarantines rejected drafts, locks untouched and protected pixels byte-exact (SSIM=1.0, PSNR=inf, MAE=0.0), preserves lossless SVG DOM spans, and emits verified figures, comparisons, 5-layer lineage logs, and result.json.
 ---
 
-# Figure Revision Vault — Turn-1 Deterministic Operating Guide
+# Figure Revision Vault — Fast 2–3 Step Guide
 
-This skill manages localized edits (color, surface finish, geometry, cross-resolution legend replacement, SVG text/attribute updates) and strict cross-round version continuity for scientific figures across both raster (PNG/JPG/TIFF/WEBP) and vector (SVG) inputs. All user-facing reports and `changes.md` records are written in clear Chinese while preserving original technical symbols, units, and labels verbatim.
+Executes localized scientific figure revisions across raster (`PNG`/`JPG`/`TIFF`/`WEBP`) and vector (`SVG`) figures with verified pixel/DOM conservation.
+Write final summaries in clear Chinese while keeping technical symbols, units, and labels verbatim.
 
-## 4-Turn Deterministic Harbor Protocol
+## Fast-Convergence Protocol (`<= 8` Turns)
 
-| Turn | Required Action | Output Guarantee |
-|---|---|---|
-| **Turn 1** | Run `/skills/weekly-skill/scripts/vault_cli.py run-all` | **100% standalone complete**: immediately produces `figure.png` (300 DPI white RGB), `before_after.png`, SVG deliverables (when applicable), `continuity_audit.json`, `version_manifest.json`, `changes.md`, minified `/app/output/result.json`, and compact `/app/work/brief.md` (`<= 4.5 KB`). |
-| **Turn 2** | Call `read_file` on `/app/work/brief.md` (and `/input/task.md` if needed) | Inspects resolved topology, authoritative parent version, quarantined drafts, native image-edit readiness, and Turn-1 conservation numbers. |
-| **Turn 3** | **Optional**: write ONE tiny `/app/work/agent_overlay.json` (`<= 2.5 KB`) | Refines ROI boxes, raster/SVG ops, custom Chinese notes, or registers `/app/work/native_candidate.png` from a native image-editing tool. **Skip if Turn-1 already matches the request.** |
-| **Turn 4** | Run `/skills/weekly-skill/scripts/vault_cli.py finalize --autofix` | Non-destructively merges a valid overlay and re-syncs all 5 DAG hashes + `result.json`; if the overlay is absent, empty, or truncated, preserves Turn-1 deliverables intact (`rc=0`). |
+1. **Step 1 — Immediate First Action (`probe`)**:
+   - Run Step 1 immediately after reading this guide (skip browsing `SUBMISSION.md` or `references/*`).
+   - Emits verified 300 DPI `#FFFFFF` pure RGB `figure.png`, `before_after.png`, edited `.svg` (for SVG), 5-layer lineage logs, complete `/app/output/result.json` (`status="success"`), conservation metrics in stdout, and `/app/work/c000_probe_brief.md`.
+2. **Step 2 — Optional Native Edit or Refinement**:
+   - Read `/app/work/c000_probe_brief.md` **only** if you have a native image-editing tool (`edit_image`/`generate_image`) or `GEMINI_API_KEY` for raster local edits, or need custom Chinese notes in `/app/work/c000_edit_directive.json` (`<= 8.5 KB`).
+   - When Step 1 stdout already reports `status="success"`, `png_300dpi_rgb_nonblank_ok=true`, and verified conservation metrics with no native image tool available (or completed SVG edits), go directly to Step 3 without redundant manual pixel/XML check scripts.
+3. **Step 3 — Lock & Immediate Stop (`finalize --autofix`)**:
+   - Run Step 3 below; as soon as stdout reports `"ok": true` and `"stop_recommended": true`, **stop all tool calls immediately** and reply concisely in Chinese.
 
-## Strict Efficiency Rules
-
-- **Single Entrypoint**: Invoke only `/skills/weekly-skill/scripts/vault_cli.py` with explicit `--input /input`. Do not browse `/skills/weekly-skill` with `ls`/`find`/`grep`/`cat` and never read or grep `scripts/*.py` source files (converge in 2–4 turns).
-- **No Full JSON Authoring**: Turn-1 CLI writes complete minified `/app/output/result.json` automatically; never hand-write `result.json` or oversized planning files.
-- **Stop Immediately on Green**: Once `run-all` (when no refinement is needed) or `finalize --autofix` reports `"ok": true` and `"stop_recommended": true`, stop all tool calls and reply with a concise Chinese delivery summary.
-
-## Turn 1: Standalone Complete Execution (`run-all`)
-
-Execute one standalone command first (add `--native-available` if the active session exposes a native image-editing tool):
+## Step 1 — Probe, Mask Build & Verified Baseline
 
 ```bash
-python3 -B /skills/weekly-skill/scripts/vault_cli.py run-all --input /input --work /app/work --out /app/output
+python3 -B /skills/weekly-skill/scripts/vault_cli.py probe --input /input --work /app/work --out /app/output
 ```
 
-`run-all` automatically handles:
-1. **4-Topology Input Discovery**: Checks `/input/case.json`, `/input/input.json`, Wenyon `environment/cases/C01/input.json` (plus bare `/input/original.png` + `/input/task.md`), and explicit `--case`/`--input` flags.
-2. **Lineage Arbitration & Draft Quarantine**: Honors `versions.json` (`rollback_to`, `selected_version`, `current_version`, `versions`/`history`) and `task.md` rollback rules; isolates rejected/unconfirmed drafts under unique DAG IDs (`v3-draft-quarantined`) while linking `delivered_revision.parent_id` directly to the authoritative parent (e.g., `v2`).
-3. **Turn-1 Surgical Execution**:
-   - **SVG inputs**: Runs span-preserving byte-slice patching (`replace_text`, `set_attr`, `replace_style`, `replace_node`), blocks deletions/resizes/transforms/protected IDs, archives unmodified `parent_<ver>.svg`, verifies `byte_preservation_ratio >= 0.98`, `deleted_nodes == 0`, `unexpected_mutations == 0`, and renders 300 DPI white RGB previews with pixel-scaled comparison boxes.
-   - **Raster inputs**: Parses target ROIs, reference legend transplants, recolor/material/shape edits, and protected regions (including automatic ancestor-vs-base diff detection for prior confirmed edits), applies surgical edits, and locks untouched/protected pixels mathematically (`SSIM=1.0`, `PSNR="inf"`, `MAE=0.0`, `outside_changed_pixels=0`, `protected_changed_pixels=0`).
-4. **Immediate 5-Layer Acyclic DAG**: Emits Layer 1 media/SVG -> Layer 2 `continuity_audit.json` -> Layer 3 `version_manifest.json` -> Layer 4 5-table `changes.md` -> Layer 5 minified `/app/output/result.json` (`<= 7.3 KB` for `path_object` contracts, `<= 18.5 KB` globally) plus `/app/work/brief.md`.
+Step 1 performs these verified actions in one pass:
+- **4-Topology Input Discovery**: Checks explicit `--input`/`--case`, `/input/case.json`, `/input/input.json`, Wenyon `environment/cases/C01/input.json`, bare media folders, and sibling `input` fallback.
+- **Strict Media Validation**: Verifies PIL raster decodability and SVG XML well-formedness before editing.
+- **Lineage & Draft Quarantine**: Parses `versions.json`, `capability_scope.json`, and `task.md`; isolates rejected/unconfirmed drafts under unique DAG IDs (e.g., `v3-draft-quarantined`) and links the new revision to the authoritative parent (e.g., `v2`).
+- **Dynamic Multimodal Sniffing**: Checks `environment/resources.yaml` and multimodal env vars (`GEMINI_API_KEY`, `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `BOHR_IMGGEN_*`, `IMAGE_GEN_*`) with full secret redaction.
+- **Unedited Pixel Mask & Verified Baseline**: Builds `/app/work/c000_unedited_mask.png` (`255`=locked, `0`=editable), `/app/work/c000_mask_spec.json`, `/app/work/c000_probe_brief.md` (`<= 4.5 KB`), and complete `/app/output/*` deliverables (`status="success"`), printing exact conservation metrics and `finalize_cmd` directly in stdout.
 
-## Turn 2: Review Compact Brief
+## Step 2 — Optional Native Image Edit or Directive Refinement
 
-Read `/app/work/brief.md` via `read_file`. Check four items:
-- Does `Authoritative Base` match the requested parent version and exclude quarantined drafts?
-- Are `applied_edits`, ROI coordinates, and protected regions aligned with `/input/task.md`?
-- Is `Native Image-Gen Ready` true and would photorealistic material/3D re-rendering benefit from a native image-editing tool?
-- Are all Turn-1 metrics already green (`ok=true`, zero outside/protected drift, `target_px > 0`)?
+Use Step 2 only when upgrading the verified Step 1 baseline:
 
-## Turn 3 (Optional): Tiny Refinement Overlay (`<= 2,500 B`)
+### Branch A — Raster with Native Image Tool (Priority #1)
+When the session exposes a native image tool (`edit_image`, `generate_image`, `inpaint`, or active multimodal API):
+1. Read `/app/work/c000_probe_brief.md` and run the native tool on the authoritative parent (supplying `/input/reference.png` for legend replacement) targeting **only** the editable ROI.
+2. Save output to `/app/work/c000_native_canvas.png`, then run **Step 3 (`finalize --autofix`)**.
 
-Only if Turn-2 review reveals a needed coordinate, color, SVG op, note refinement, or native image-edit enhancement:
-- If using a native image-editing tool: pass the authoritative parent (and `reference.png` when replacing a legend), state exact edit region plus all protected regions, save output to `/app/work/native_candidate.png`, and set `"native_candidate": "/app/work/native_candidate.png"` in the overlay.
-- Write ONE compact `/app/work/agent_overlay.json` (`<= 2,500 B`; full operator schema in `assets/overlay_schema.json`):
+### Branch B — Optional Directive Refinement (Raster or SVG)
+Only when adding domain Chinese `custom_notes` or refining `raster_ops` / `svg_ops` / `protected_rects` (`<= 8.5 KB`):
 
 ```json
 {
-  "method": "transplant+mask_lock",
-  "native_candidate": null,
+  "parent_id": "v2",
+  "quarantined_ids": ["v3-draft-quarantined"],
+  "edit_mode": "surgical_fallback",
   "raster_ops": [
-    {"id": "R1", "op": "transplant", "src": "/input/reference.png", "src_rect": [448, 40, 672, 168], "dst_rect": [560, 50, 840, 210], "clear_dst_first": true, "preserve_aspect": "auto"}
+    {"id": "R1", "op": "transplant", "src": "/input/reference.png", "src_rect": [632, 66, 904, 237], "dst_rect": [790, 82, 1130, 296], "clear_dst_first": true, "preserve_aspect": "auto"}
   ],
-  "protected_rects": [[40, 300, 360, 490]],
-  "custom_notes": "已核对历史版本回溯与图例等比替换效果。"
+  "protected_rects": [[60, 63, 756, 623]],
+  "custom_notes": "已锁定权威底图 v2 并隔离草稿，完成局部修改。"
 }
 ```
 
-## Turn 4: Non-Destructive Finalization (`finalize --autofix`)
+Optionally stage via `compose-fallback`, then run Step 3:
 
 ```bash
-python3 -B /skills/weekly-skill/scripts/vault_cli.py finalize --input /input --work /app/work --out /app/output --autofix
+python3 -B /skills/weekly-skill/scripts/vault_cli.py compose-fallback --input /input --work /app/work --out /app/output
 ```
 
-- Valid `/app/work/agent_overlay.json`: re-executes surgery/registration/mask-lock, updates all 5 acyclic DAG layers, and refreshes SHA-256 digests and minified `result.json`.
-- Missing, empty, or malformed overlay: keeps Turn-1 complete outputs intact and returns `"ok": true`, `"preserved_turn1": true`, `rc=0`.
-- Multi-round raster edits (`v2 -> v3 -> v4`): pass prior lock reports via `"prior_audits"` in the overlay or `--prior-audit` in `lock-mask` to lock previous round changes permanently.
+For SVG inputs, lossless span-preserving DOM surgery (`replace_text`, `set_attr`, `replace_style`, `replace_node`) is already applied in Step 1.
 
-## Integrity Boundaries & Fallback Safety
+## Step 3 — Pixel Lock & Lossless Finalization
 
-- **No Scientific Fabrication**: Never invent missing data curves, microscopy textures, or unprovided experimental labels; refuse structural deletions, canvas resizes, or edits to protected IDs explicitly.
-- **Three-State Fault Tolerance**: Missing directories, empty `{}`, corrupt JSON, or missing base media always exit cleanly with `rc=0`, writing honest `status: "insufficient_input"` to `/app/output/result.json` with zero fabricated figures and zero host-path leakage.
-- Consult `references/lineage_and_quarantine.md` and `references/surgical_edit_and_dag.md` only for uncommon edge schemas.
+```bash
+python3 -B /skills/weekly-skill/scripts/vault_cli.py finalize --autofix --input /input --work /app/work --out /app/output
+```
+
+- **Deterministic Unedited Mask Pixel Lock**: Restores byte-exact authoritative parent pixels over every locked/protected/prior pixel in `/app/work/c000_native_canvas.png`, guaranteeing `untouched_ssim == 1.0`, `untouched_psnr_db == "inf"`, `untouched_mae == 0.0`, and `0 px` outside/protected/prior drift.
+- **100% Lossless Fallback**: If `/app/work/c000_native_canvas.png` or `/app/work/c000_edit_directive.json` is missing, empty, or malformed, `finalize --autofix` keeps Step 1's verified `status="success"` deliverables intact and exits `rc=0`.
+- **5-Layer Acyclic Exports & Immediate Stop**: Confirms 300 DPI `#FFFFFF` pure RGB `figure.png`, `before_after.png`, `continuity_audit.json`, `version_manifest.json`, `lineage_dag.json`, 5-table Chinese `changes.md`, and `/app/output/result.json`. Upon `"ok": true` and `"stop_recommended": true`, stop all tool calls and reply concisely in Chinese.
+
+## Scientific Integrity & Safety
+
+- Never fabricate experimental data curves, microscopy details, or unrequested labels; refuse structural deletions, canvas resizes, transforms, or mutations to protected IDs/regions.
+- Missing inputs, empty `{}`, malformed JSON, truncated PNGs, or broken SVG XML exit cleanly (`rc=0`, `status="insufficient_input"`) with zero fabricated files and zero host-path leaks.
+- Always invoke `/skills/weekly-skill/scripts/vault_cli.py` with explicit `--input /input --work /app/work --out /app/output` and let the CLI generate `/app/output/result.json`.

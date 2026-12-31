@@ -20,6 +20,7 @@ from .schema import (
     QuarantinedArtifact,
     RectBox,
     RuntimeCapability,
+    WORK_RUN_STATE_FILE,
     dedupe_ordered,
     filter_rects_not_overlapping,
     format_quarantine_dag_id,
@@ -120,9 +121,29 @@ _SHAPE_LEXICON: tuple[tuple[str, str], ...] = (
 _EXCLUDED_ENV_PREFIXES: tuple[str, ...] = ("ANTIGRAVITY_", "CONDA_", "VSCODE_", "WINDIR", "SYSTEM")
 _EXCLUDED_ENV_SUFFIXES: tuple[str, ...] = ("_DIR", "_PATH", "_HOME", "_ROOT", "_BIN", "_CACHE", "_SCRATCH", "_EXE")
 
+_MULTIMODAL_ENV_PROVIDERS: tuple[tuple[str, str], ...] = (
+    ("GEMINI_API_KEY", "gemini_image_api"),
+    ("GOOGLE_API_KEY", "gemini_image_api"),
+    ("GEMINI_IMAGE_MODEL", "gemini_image_api"),
+    ("OPENAI_API_KEY", "openai_image_api"),
+    ("BOHR_IMGGEN_API_KEY", "bohr_imggen_api"),
+    ("BOHR_IMGGEN_URL", "bohr_imggen_api"),
+    ("BOHR_IMGGEN_MODEL", "bohr_imggen_api"),
+    ("IMAGE_GEN_ENABLED", "image_gen_env"),
+    ("IMAGE_GEN_API_KEY", "image_gen_api"),
+    ("IMAGE_GEN_MODEL", "image_gen_api"),
+    ("IMGGEN_API_KEY", "imggen_api"),
+    ("IMGGEN_MODEL", "imggen_api"),
+    ("GENAI_API_KEY", "genai_image_api"),
+    ("DASHSCOPE_API_KEY", "dashscope_image_api"),
+    ("FAL_KEY", "fal_image_api"),
+    ("REPLICATE_API_TOKEN", "replicate_image_api"),
+)
+_FALSY_ENV_VALUES: frozenset[str] = frozenset({"", "0", "false", "no", "off", "disabled", "none"})
+
 
 class RuntimeProbe:
-    """Redacted inspection of environment/resources.yaml and safe session capability flags."""
+    """Redacted inspection of environment/resources.yaml and dynamic multimodal/image-gen env capabilities."""
 
     @staticmethod
     def _is_env_excluded(name: str) -> bool:
@@ -148,12 +169,17 @@ class RuntimeProbe:
         imggen_tokens: tuple[str, ...] = (
             "image_edit",
             "image_gen",
+            "image_generation",
             "generate_image",
             "edit_image",
+            "inpaint",
             "imagen",
+            "gemini",
             "flux",
             "nano_banana",
+            "nanobanana",
             "gpt-image",
+            "dall-e",
             "seedream",
         )
 
@@ -178,19 +204,38 @@ class RuntimeProbe:
             break
 
         env_hints: list[str] = []
+        seen_env_keys: set[str] = set()
+        for env_key, provider_tag in _MULTIMODAL_ENV_PROVIDERS:
+            raw_val: str = os.environ.get(env_key, "").strip()
+            if not raw_val or raw_val.lower() in _FALSY_ENV_VALUES:
+                continue
+            seen_env_keys.add(env_key)
+            env_hints.append(f"{env_key}=<redacted>")
+            detected_tools.append(provider_tag)
+
         for k in sorted(os.environ):
             if cls._is_env_excluded(k):
                 continue
             ku: str = k.upper()
-            if any(marker in ku for marker in ("IMGGEN", "IMAGE_MODEL", "IMAGE_EDIT", "VISION_EDIT")):
+            if ku in seen_env_keys:
+                continue
+            val_s: str = os.environ.get(k, "").strip()
+            if not val_s or val_s.lower() in _FALSY_ENV_VALUES:
+                continue
+            if any(
+                marker in ku
+                for marker in ("IMGGEN", "IMAGE_GEN", "IMAGE_MODEL", "IMAGE_EDIT", "VISION_EDIT", "GENAI_IMAGE", "BOHR_IMGGEN")
+            ):
+                seen_env_keys.add(ku)
                 env_hints.append(f"{k}=<redacted>")
+                detected_tools.append("env_image_provider")
 
         native_ready: bool = bool(native_flag or detected_tools or env_hints)
         return RuntimeCapability(
-            native_imggen_ready=native_ready,
+            detected_in_env=native_ready,
             detected_tools=dedupe_ordered(detected_tools),
             resources_excerpt=tuple(excerpts[:12]),
-            redacted_env_hints=tuple(env_hints[:6]),
+            redacted_env_hints=tuple(dedupe_ordered(env_hints)[:10]),
         )
 
 
@@ -223,22 +268,22 @@ class TopologyResolver:
             warnings.append(f"explicit_input_missing:{PathSanitizer.pure_name(explicit)}")
             return explicit.parent if explicit.parent.is_dir() else base_cwd, explicit, "explicit_missing", warnings
 
-        # Persisted Turn-1 state inside work_dir (enables finalize without repeating --input)
+        # Persisted Turn-1 probe state inside work_dir (enables Turn 2/3 without repeating --input)
         if work_dir is not None:
-            st_file: Path = work_dir / "turn1_state.json"
+            st_file: Path = work_dir / WORK_RUN_STATE_FILE
             if st_file.is_file():
                 st_data, st_err = JsonCodec.read_tolerant(st_file)
                 if st_err is None and isinstance(st_data, dict):
                     st_case = Path(str(st_data["case_file"])) if st_data.get("case_file") else None
                     st_dir = Path(str(st_data["input_dir"])) if st_data.get("input_dir") else None
                     if st_case is not None and st_case.is_file():
-                        return st_case.parent, st_case, "persisted_turn1_state_case", warnings
+                        return st_case.parent, st_case, "persisted_probe_state_case", warnings
                     if st_dir is not None and st_dir.is_dir():
                         for fname in ("case.json", "input.json"):
                             c_hit = st_dir / fname
                             if c_hit.is_file():
-                                return st_dir, c_hit, f"persisted_turn1_state:{fname}", warnings
-                        return st_dir, None, "persisted_turn1_state_dir", warnings
+                                return st_dir, c_hit, f"persisted_probe_state:{fname}", warnings
+                        return st_dir, None, "persisted_probe_state_dir", warnings
 
         # Topology 1: /input/case.json
         t1: Path = Path("/input/case.json")
@@ -645,6 +690,7 @@ class LineageArbiter:
         ref_raster: Path | None,
         ref_size: tuple[int, int],
         protected: Sequence[RectBox],
+        declared_targets: Sequence[RectBox] = (),
     ) -> tuple[dict[str, Any], ...]:
         # 1. Explicit ops inside case.json
         for field_name in ("raster_ops", "ops", "local_ops"):
@@ -705,12 +751,13 @@ class LineageArbiter:
                 dst_box = box
 
         # Detect transplant intent when reference.png exists
+        fallback_target: RectBox | None = declared_targets[0] if declared_targets else None
         wants_transplant: bool = ref_raster is not None and (
             src_box is not None
             or any(tok in low for tok in ("transplant", "replace", "legend", "替换", "移植", "图例", "reference.png", "参考图"))
         )
         if wants_transplant and ref_raster is not None:
-            final_dst: RectBox = dst_box or cls._detect_quadrant_roi(base_raster, task_text, protected, base_size)
+            final_dst: RectBox = dst_box or fallback_target or cls._detect_quadrant_roi(base_raster, task_text, protected, base_size)
             final_src: RectBox = src_box or final_dst.scale_to((w, h), (rw, rh))
             return (
                 {
@@ -728,7 +775,7 @@ class LineageArbiter:
             )
 
         # Detect material / shape / recolor / erase / label / arrow from task text
-        roi: RectBox = dst_box or cls._detect_quadrant_roi(base_raster, task_text, protected, base_size)
+        roi: RectBox = dst_box or fallback_target or cls._detect_quadrant_roi(base_raster, task_text, protected, base_size)
         hex_colors: list[str] = re.findall(r"#[0-9A-Fa-f]{6}\b", task_text)
         target_color: str | None = hex_colors[0] if hex_colors else None
         if target_color is None:
@@ -911,7 +958,12 @@ class LineageArbiter:
             if str(item).strip()
         ]
         selected_file: Path | None = None
-        historical_rollback: bool = bool(versions_data.get("rollback_to") or task_sel_ver)
+        has_explicit_rollback_cue: bool = bool(
+            re.search(r"(?:回退|回溯|rollback|revert|废弃草稿|严禁使用)", task_text, re.I)
+        )
+        historical_rollback: bool = bool(
+            versions_data.get("rollback_to") or (has_explicit_rollback_cue and bool(task_forbid_files))
+        )
 
         # Check explicit figure path in case.json
         fig_spec = case_data.get("figure")
@@ -1105,9 +1157,18 @@ class LineageArbiter:
                     )
                 )
 
-        # Protected regions & IDs
-        raw_prot_regions: list[Any] = list(versions_data.get("protected_regions") or []) + list(
-            case_data.get("protected_regions") or []
+        # Protected regions & IDs (from versions.json, selected ledger entry, capability_scope.json, case.json, task.md)
+        entry_prot_regions: list[Any] = []
+        for entry in ledger_entries:
+            ver_lbl = str(entry.get("version") or entry.get("id") or "").strip()
+            if (selected_ver and ver_lbl.lower() == selected_ver.lower()) or bool(entry.get("is_current")):
+                entry_prot_regions.extend(list(entry.get("protected_regions") or []))
+
+        raw_prot_regions: list[Any] = (
+            list(versions_data.get("protected_regions") or [])
+            + entry_prot_regions
+            + list(cap_data.get("protected_regions") or [])
+            + list(case_data.get("protected_regions") or [])
         )
         # Also pick up bracketed coordinates adjacent to "保护" / "preserve" / "protected" in task.md
         for m in re.finditer(
@@ -1122,8 +1183,30 @@ class LineageArbiter:
             if box is not None and box.area > 0 and box not in prot_boxes:
                 prot_boxes.append(box)
 
+        declared_targets: list[RectBox] = []
+        for rt in list(cap_data.get("target_regions") or []) + list(case_data.get("target_regions") or []):
+            tbox = RectBox.from_raw(rt, canvas_w=base_size[0], canvas_h=base_size[1])
+            if tbox is not None and tbox.area > 0 and tbox not in declared_targets:
+                declared_targets.append(tbox)
+
+        # Also record explicit parent_image from versions.json if not yet in ancestors
+        parent_img_cand = cls._resolve_local_file(input_dir, versions_data.get("parent_image"))
+        if parent_img_cand is not None and parent_img_cand.is_file():
+            if not any(a.path.resolve() == parent_img_cand.resolve() for a in ancestors):
+                if selected_file is None or parent_img_cand.resolve() != selected_file.resolve():
+                    ancestors.append(
+                        AncestorArtifact(
+                            version_label=f"v{max(1, cur_num - 1)}",
+                            filename=parent_img_cand.name,
+                            sha256=DigestVault.file_digest(parent_img_cand),
+                            path=parent_img_cand,
+                        )
+                    )
+
         prot_ids: tuple[str, ...] = dedupe_ordered(
-            list(versions_data.get("protected_ids") or []) + list(case_data.get("protected_ids") or [])
+            list(versions_data.get("protected_ids") or [])
+            + list(cap_data.get("protected_ids") or [])
+            + list(case_data.get("protected_ids") or [])
         )
 
         # Infer prior edit regions by diffing ancestor vs base raster
@@ -1149,6 +1232,7 @@ class LineageArbiter:
                     ref_raster,
                     ref_size,
                     prot_boxes,
+                    declared_targets,
                 )
             case Modality.MISSING:
                 warnings.append("missing_authoritative_base_media")

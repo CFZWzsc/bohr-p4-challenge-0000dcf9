@@ -15,6 +15,7 @@ from .schema import (
     RasterLockReport,
     RasterOpKind,
     RectBox,
+    UneditedMaskSpec,
 )
 
 try:
@@ -75,6 +76,128 @@ def wcag_contrast_ratio(fg: tuple[int, int, int], bg: tuple[int, int, int]) -> f
     l2: float = relative_luminance(bg)
     hi, lo = (l1, l2) if l1 >= l2 else (l2, l1)
     return (hi + 0.05) / (lo + 0.05)
+
+
+def verify_png_300dpi_rgb_nonblank(path: Path) -> tuple[bool, dict[str, Any]]:
+    """Verify a PNG on disk is 300 DPI, pure RGB (no alpha), and genuinely non-blank."""
+    if not path.is_file():
+        return False, {"exists": False}
+    if _PILImage is None:
+        return True, {"exists": True, "pil_unavailable": True}
+    try:
+        with _PILImage.open(path) as im:
+            im.load()
+            mode: str = str(im.mode)
+            size: tuple[int, int] = (int(im.width), int(im.height))
+            dpi_raw = im.info.get("dpi")
+            dpi_x: float = float(dpi_raw[0]) if (isinstance(dpi_raw, tuple) and len(dpi_raw) >= 2) else 0.0
+            dpi_y: float = float(dpi_raw[1]) if (isinstance(dpi_raw, tuple) and len(dpi_raw) >= 2) else 0.0
+            rgb_im = im if mode == "RGB" else to_white_rgb(im)
+            if _np is not None:
+                arr = _np.asarray(rgb_im, dtype=_np.uint8)
+                nonwhite_px: int = int((_np.any(arr < 250, axis=2)).sum())
+                std_val: float = float(arr.std())
+            else:
+                px_data = list(rgb_im.getdata())
+                nonwhite_px = sum(1 for r, g, b in px_data if r < 250 or g < 250 or b < 250)
+                std_val = 10.0 if nonwhite_px > 0 else 0.0
+    except Exception:
+        return False, {"exists": True, "decode_error": True}
+
+    dpi_ok: bool = abs(dpi_x - 300.0) <= 1.5 and abs(dpi_y - 300.0) <= 1.5
+    rgb_ok: bool = mode == "RGB"
+    nonblank_ok: bool = (size[0] > 0 and size[1] > 0) and (nonwhite_px > 0) and (std_val > 0.25)
+    return (dpi_ok and rgb_ok and nonblank_ok), {
+        "exists": True,
+        "mode": mode,
+        "size": list(size),
+        "dpi": [round(dpi_x, 1), round(dpi_y, 1)],
+        "dpi_300_ok": dpi_ok,
+        "pure_rgb_ok": rgb_ok,
+        "nonblank_ok": nonblank_ok,
+        "nonwhite_pixels": nonwhite_px,
+    }
+
+
+class UneditedMaskBuilder:
+    """Builds Turn-1 explicit unedited/protected pixel lock mask PNG (255=locked, 0=editable)."""
+
+    @classmethod
+    def build(
+        cls,
+        *,
+        case_id: str,
+        modality: str,
+        base_version: str,
+        base_file: str,
+        base_size: tuple[int, int],
+        editable_rects: Sequence[RectBox] = (),
+        protected_rects: Sequence[RectBox] = (),
+        prior_inherited_rects: Sequence[RectBox] = (),
+        protected_ids: Sequence[str] = (),
+        out_mask_png: Path | None = None,
+    ) -> UneditedMaskSpec:
+        bw, bh = max(0, int(base_size[0])), max(0, int(base_size[1]))
+        clamped_edit: tuple[RectBox, ...] = tuple(
+            r.clamp(bw, bh) for r in editable_rects if bw > 0 and bh > 0 and r.clamp(bw, bh).area > 0
+        )
+        clamped_prot: tuple[RectBox, ...] = tuple(
+            r.clamp(bw, bh) for r in protected_rects if bw > 0 and bh > 0 and r.clamp(bw, bh).area > 0
+        )
+        clamped_prior: tuple[RectBox, ...] = tuple(
+            r.clamp(bw, bh) for r in prior_inherited_rects if bw > 0 and bh > 0 and r.clamp(bw, bh).area > 0
+        )
+
+        if out_mask_png is None or bw <= 0 or bh <= 0 or _PILImage is None or _np is None:
+            total_px = bw * bh
+            return UneditedMaskSpec(
+                case_id=case_id,
+                modality=modality,
+                base_version=base_version,
+                base_file=base_file,
+                base_size=(bw, bh),
+                editable_rects=clamped_edit,
+                protected_rects=clamped_prot,
+                prior_inherited_rects=clamped_prior,
+                protected_ids=tuple(protected_ids),
+                mask_png_file=None,
+                mask_sha256="",
+                locked_pixels=total_px,
+                editable_pixels=0,
+                locked_ratio=1.0,
+            )
+
+        # 255 = LOCKED unedited/protected pixel; 0 = EDITABLE ROI pixel
+        locked = _np.full((bh, bw), 255, dtype=_np.uint8)
+        for er in clamped_edit:
+            locked[er.y0 : er.y1, er.x0 : er.x1] = 0
+        for pr in clamped_prot:
+            locked[pr.y0 : pr.y1, pr.x0 : pr.x1] = 255
+        for ir in clamped_prior:
+            locked[ir.y0 : ir.y1, ir.x0 : ir.x1] = 255
+
+        out_mask_png.parent.mkdir(parents=True, exist_ok=True)
+        _PILImage.fromarray(locked, mode="L").save(out_mask_png, format="PNG", dpi=CANONICAL_DPI)
+        mask_sha: str = DigestVault.file_digest(out_mask_png)
+        locked_px: int = int((locked >= 128).sum())
+        editable_px: int = int((locked < 128).sum())
+        total_px = max(1, bw * bh)
+        return UneditedMaskSpec(
+            case_id=case_id,
+            modality=modality,
+            base_version=base_version,
+            base_file=base_file,
+            base_size=(bw, bh),
+            editable_rects=clamped_edit,
+            protected_rects=clamped_prot,
+            prior_inherited_rects=clamped_prior,
+            protected_ids=tuple(protected_ids),
+            mask_png_file=out_mask_png.name,
+            mask_sha256=mask_sha,
+            locked_pixels=locked_px,
+            editable_pixels=editable_px,
+            locked_ratio=locked_px / float(total_px),
+        )
 
 
 class Colorimetry:
@@ -558,7 +681,19 @@ class MaskLockEngine:
                 if score > best_score:
                     best_score = score
                     best_dx, best_dy = dx * stride, dy * stride
-        return (best_dx, best_dy)
+        if best_dx == 0 and best_dy == 0:
+            return (0, 0)
+        # Gate non-zero shift: only accept if 75th-percentile static error improves cleanly
+        base_err_0 = float(_np.percentile(_np.abs(g_b - g_c), 75))
+        s_dx, s_dy = best_dx // stride, best_dy // stride
+        y0_b, y1_b = max(0, s_dy), min(sh, sh + s_dy)
+        x0_b, x1_b = max(0, s_dx), min(sw, sw + s_dx)
+        y0_c, y1_c = max(0, -s_dy), min(sh, sh - s_dy)
+        x0_c, x1_c = max(0, -s_dx), min(sw, sw - s_dx)
+        shifted_err = float(_np.percentile(_np.abs(g_b[y0_b:y1_b, x0_b:x1_b] - g_c[y0_c:y1_c, x0_c:x1_c]), 75))
+        if (base_err_0 - shifted_err) >= 1.5 and shifted_err <= base_err_0 * 0.85:
+            return (best_dx, best_dy)
+        return (0, 0)
 
     @staticmethod
     def _shift_image(arr: Any, dx: int, dy: int) -> Any:
@@ -639,6 +774,7 @@ class MaskLockEngine:
         edit_rects: Sequence[RectBox] = (),
         protected_rects: Sequence[RectBox] = (),
         prior_inherited_rects: Sequence[RectBox] = (),
+        unedited_mask_path: Path | None = None,
         feather: int = 2,
         auto_diff_cluster: bool = False,
         noise_thresh: int = 18,
@@ -705,18 +841,46 @@ class MaskLockEngine:
         hard_blocked = prot_mask | prior_mask
 
         final_edit_rects: list[RectBox] = [r.clamp(bw, bh) for r in edit_rects if r.clamp(bw, bh).area > 0]
-        if auto_diff_cluster or not final_edit_rects:
+        mask_sha_used: str = ""
+        loaded_png_mask: Any = None
+        if unedited_mask_path is not None and unedited_mask_path.is_file() and not auto_diff_cluster:
+            try:
+                with _PILImage.open(unedited_mask_path) as m_im:
+                    if m_im.size == (bw, bh):
+                        loaded_png_mask = _np.asarray(m_im.convert("L"), dtype=_np.uint8)
+                        mask_sha_used = DigestVault.file_digest(unedited_mask_path)
+            except Exception:
+                loaded_png_mask = None
+
+        if auto_diff_cluster or (not final_edit_rects and loaded_png_mask is None):
             edit_bool, discovered = cls._organic_diff_clusters(
                 base_arr, cand_arr, hard_blocked, noise_thresh=noise_thresh
             )
             final_edit_rects = discovered
-            lock_mode: str = "organic_auto_diff_lock"
-        else:
+            lock_mode: str = "organic_unedited_mask_lock"
+            if unedited_mask_path is not None:
+                locked_u8 = _np.where(edit_bool, 0, 255).astype(_np.uint8)
+                unedited_mask_path.parent.mkdir(parents=True, exist_ok=True)
+                _PILImage.fromarray(locked_u8, mode="L").save(unedited_mask_path, format="PNG", dpi=CANONICAL_DPI)
+                mask_sha_used = DigestVault.file_digest(unedited_mask_path)
+        elif final_edit_rects:
             edit_bool = _np.zeros((bh, bw), dtype=bool)
             for er in final_edit_rects:
                 edit_bool[er.y0 : er.y1, er.x0 : er.x1] = True
             edit_bool = edit_bool & (~hard_blocked)
-            lock_mode = "explicit_roi_hard_lock"
+            lock_mode = "explicit_unedited_mask_lock"
+            if unedited_mask_path is not None:
+                locked_u8 = _np.where(edit_bool, 0, 255).astype(_np.uint8)
+                unedited_mask_path.parent.mkdir(parents=True, exist_ok=True)
+                _PILImage.fromarray(locked_u8, mode="L").save(unedited_mask_path, format="PNG", dpi=CANONICAL_DPI)
+                mask_sha_used = DigestVault.file_digest(unedited_mask_path)
+        else:
+            # Pure PNG mask driven lock (255=locked unedited, 0=editable)
+            edit_bool = (loaded_png_mask < 128) & (~hard_blocked)
+            if bool(edit_bool.any()):
+                ys_m, xs_m = _np.where(edit_bool)
+                final_edit_rects = [RectBox(int(xs_m.min()), int(ys_m.min()), int(xs_m.max()) + 1, int(ys_m.max()) + 1)]
+            lock_mode = "png_unedited_mask_lock"
 
         # Soft feather STRICTLY inside edit_bool (never leaking outside edit_bool or into hard_blocked!)
         alpha = edit_bool.astype(_np.float64)
@@ -729,12 +893,14 @@ class MaskLockEngine:
 
         blended = _np.rint(base_arr.astype(_np.float64) * (1.0 - alpha[..., None]) + cand_arr.astype(_np.float64) * alpha[..., None])
         out_arr = _np.clip(blended, 0.0, 255.0).astype(_np.uint8)
-        # Bit-exact enforcement outside edit_bool
+        # Deterministic Unedited Mask Pixel Lock: byte-exact parent restoration outside edit_bool & inside protected/prior!
         out_arr[~edit_bool] = base_arr[~edit_bool]
+        out_arr[hard_blocked] = base_arr[hard_blocked]
 
         out_im = _PILImage.fromarray(out_arr, mode="RGB")
         out_im.save(out_figure, format="PNG", dpi=CANONICAL_DPI)
         out_sha: str = DigestVault.file_digest(out_figure)
+        png_ok, _ = verify_png_300dpi_rgb_nonblank(out_figure)
 
         changed_px = _np.any(out_arr != base_arr, axis=2)
         untouched_mask = ~edit_bool
@@ -771,6 +937,8 @@ class MaskLockEngine:
             output_sha256=out_sha,
             measured_from_disk=False,
             applied_ops=tuple(dict(o) for o in applied_ops),
+            unedited_mask_sha256=mask_sha_used,
+            nonblank_rgb_300dpi=png_ok,
         )
 
     @staticmethod

@@ -1,26 +1,36 @@
-format_version: "3.0"
+format_version: "4.0"
 skill:
   name: figure-revision-vault
   cli: /skills/weekly-skill/scripts/vault_cli.py
   module_root: /skills/weekly-skill/scripts/revision_vault
 execution_model:
-  turn1_standalone_complete: true
-  turn1_command: "python3 -B /skills/weekly-skill/scripts/vault_cli.py run-all --input /input --work /app/work --out /app/output"
-  turn4_command: "python3 -B /skills/weekly-skill/scripts/vault_cli.py finalize --input /input --work /app/work --out /app/output --autofix"
+  paradigm: "turn1_verified_baseline_native_priority_lossless_finalize"
+  turn1_probe_command: "python3 -B /skills/weekly-skill/scripts/vault_cli.py probe --input /input --work /app/work --out /app/output"
+  turn2_fallback_command: "python3 -B /skills/weekly-skill/scripts/vault_cli.py compose-fallback --input /input --work /app/work --out /app/output"
+  turn3_finalize_command: "python3 -B /skills/weekly-skill/scripts/vault_cli.py finalize --autofix --input /input --work /app/work --out /app/output"
   input_topologies:
     - /input/case.json
     - /input/input.json
     - environment/cases/C01/input.json
     - explicit_cli_flags_and_bare_media_dir
-  overlay_file: /app/work/agent_overlay.json
-  brief_file: /app/work/brief.md
-  brief_max_bytes: 4500
-  overlay_max_bytes: 2500
+  work_artifacts:
+    run_state: /app/work/c000_run_state.json
+    mask_spec: /app/work/c000_mask_spec.json
+    unedited_mask: /app/work/c000_unedited_mask.png
+    probe_brief: /app/work/c000_probe_brief.md
+    edit_directive: /app/work/c000_edit_directive.json
+    baseline_canvas: /app/work/c000_baseline_canvas.png
+    native_canvas: /app/work/c000_native_canvas.png
+  brief_max_bytes: 4450
+  directive_max_bytes: 8500
 deliverable_contracts:
   provenance_layers: 5
+  layer3_manifests:
+    - version_manifest.json
+    - lineage_dag.json
   acyclic_single_pass: true
-  canonical_raster: "exact_wh_300dpi_white_rgb"
-  raster_zero_drift: "ssim=1.0,psnr=inf,mae=0.0,outside_px=0,protected_px=0"
+  canonical_raster: "exact_wh_300dpi_white_rgb_nonblank"
+  raster_zero_drift: "ssim=1.0,psnr=inf,mae=0.0,outside_px=0,protected_px=0,prior_px=0"
   svg_preservation: "byte_ratio>=0.98,deleted_nodes=0,unexpected_mutations=0"
   result_json_limits:
     path_object_max_bytes: 7300

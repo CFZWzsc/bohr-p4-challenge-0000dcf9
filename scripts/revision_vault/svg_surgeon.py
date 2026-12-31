@@ -512,6 +512,59 @@ class SvgSurgeon:
         return DigestVault.text_digest("\n".join(records))
 
     @staticmethod
+    def _utf8_byte_span(text: str, start: int, end: int) -> list[int]:
+        b0: int = len(text[:start].encode("utf-8"))
+        b1: int = b0 + len(text[start:end].encode("utf-8"))
+        return [b0, b1]
+
+    @staticmethod
+    def _build_node_snapshots(
+        root: ET.Element,
+        protected_ids: Sequence[str],
+        changed_ids: Sequence[str],
+    ) -> tuple[str, ...]:
+        id_map: dict[str, ET.Element] = {}
+        for el in root.iter():
+            eid = (el.attrib.get("id") or "").strip()
+            if eid:
+                id_map[eid] = el
+
+        snaps: list[str] = []
+        keep_keys: tuple[str, ...] = ("rx", "ry", "stroke", "stroke-width", "fill")
+        for pid in protected_ids:
+            el = id_map.get(pid)
+            if el is None:
+                continue
+            txt: str = " ".join("".join(el.itertext()).split()).strip()
+            attrs: list[str] = []
+            for sub in [el, *list(el)]:
+                for k in keep_keys:
+                    v = sub.attrib.get(k)
+                    if v and f"{k}={v}" not in attrs:
+                        attrs.append(f"{k}={v}")
+            parts: list[str] = []
+            if attrs:
+                parts.append(", ".join(attrs[:4]))
+            if txt:
+                parts.append(f'text="{txt[:96]}"')
+            if parts:
+                snaps.append(f"{pid} ({'; '.join(parts)})")
+
+        for cid in changed_ids:
+            el = id_map.get(cid)
+            if el is None:
+                continue
+            preserved_attrs: list[str] = []
+            for sub in [el, *list(el)]:
+                for k in ("rx", "stroke", "stroke-width"):
+                    v = sub.attrib.get(k)
+                    if v and f"{k}={v}" not in preserved_attrs:
+                        preserved_attrs.append(f"{k}={v}")
+            if preserved_attrs:
+                snaps.append(f"{cid} 保留视觉属性({', '.join(preserved_attrs[:3])})")
+        return tuple(snaps[:6])
+
+    @staticmethod
     def _attr_value_patch_span(open_tag: str, tag_start: int, attr_name: str, new_value: str) -> tuple[int, int, str]:
         attr_pat = re.compile(rf"(\b{re.escape(attr_name)}\s*=\s*)([\"'])([^\"']*)\2")
         m = attr_pat.search(open_tag)
@@ -636,7 +689,14 @@ class SvgSurgeon:
                             p_start,
                             p_end,
                             xml_escape(new_txt),
-                            {"id": eid, "op": op_name, "target": target_id, "from": old_txt, "to": new_txt},
+                            {
+                                "id": eid,
+                                "op": op_name,
+                                "target": target_id,
+                                "from": orig_text[p_start:p_end],
+                                "to": new_txt,
+                                "byte_span": cls._utf8_byte_span(orig_text, p_start, p_end),
+                            },
                         )
                     else:
                         text_span = (
@@ -652,7 +712,14 @@ class SvgSurgeon:
                                     text_span.open_end,
                                     text_span.close_start,
                                     xml_escape(new_txt),
-                                    {"id": eid, "op": op_name, "target": target_id, "from": inner.strip(), "to": new_txt},
+                                    {
+                                        "id": eid,
+                                        "op": op_name,
+                                        "target": target_id,
+                                        "from": inner.strip(),
+                                        "to": new_txt,
+                                        "byte_span": cls._utf8_byte_span(orig_text, text_span.open_end, text_span.close_start),
+                                    },
                                 )
                             else:
                                 inner_tspan = SvgSpanLocator.find_first_child_span(orig_text, text_span, frozenset({"tspan"}))
@@ -661,7 +728,14 @@ class SvgSurgeon:
                                         inner_tspan.open_end,
                                         inner_tspan.close_start,
                                         xml_escape(new_txt),
-                                        {"id": eid, "op": op_name, "target": target_id, "from": orig_text[inner_tspan.open_end : inner_tspan.close_start].strip(), "to": new_txt},
+                                        {
+                                            "id": eid,
+                                            "op": op_name,
+                                            "target": target_id,
+                                            "from": orig_text[inner_tspan.open_end : inner_tspan.close_start].strip(),
+                                            "to": new_txt,
+                                            "byte_span": cls._utf8_byte_span(orig_text, inner_tspan.open_end, inner_tspan.close_start),
+                                        },
                                     )
                 case SvgOpKind.SET_ATTR.value:
                     attr_name: str = str(raw_op.get("attribute") or raw_op.get("attr") or "fill").strip()
@@ -687,7 +761,15 @@ class SvgSurgeon:
                         p_s,
                         p_e,
                         p_rep,
-                        {"id": eid, "op": op_name, "target": target_id, "attribute": attr_name, "to": new_val},
+                        {
+                            "id": eid,
+                            "op": op_name,
+                            "target": target_id,
+                            "attribute": attr_name,
+                            "from": orig_text[p_s:p_e],
+                            "to": new_val,
+                            "byte_span": cls._utf8_byte_span(orig_text, p_s, p_e),
+                        },
                     )
                 case SvgOpKind.REPLACE_STYLE.value:
                     prop_name: str = str(raw_op.get("property") or raw_op.get("attribute") or "fill").strip()
@@ -708,7 +790,15 @@ class SvgSurgeon:
                         p_s,
                         p_e,
                         p_rep,
-                        {"id": eid, "op": op_name, "target": target_id, "property": prop_name, "to": new_val},
+                        {
+                            "id": eid,
+                            "op": op_name,
+                            "target": target_id,
+                            "property": prop_name,
+                            "from": orig_text[p_s:p_e],
+                            "to": new_val,
+                            "byte_span": cls._utf8_byte_span(orig_text, p_s, p_e),
+                        },
                     )
                 case SvgOpKind.REPLACE_NODE.value:
                     snippet: str = str(raw_op.get("markup") or raw_op.get("to") or "").strip()
@@ -726,7 +816,15 @@ class SvgSurgeon:
                         span.start,
                         span.end,
                         snippet,
-                        {"id": eid, "op": op_name, "target": target_id, "bytes": len(snippet.encode("utf-8"))},
+                        {
+                            "id": eid,
+                            "op": op_name,
+                            "target": target_id,
+                            "from": orig_text[span.start : span.end][:80],
+                            "to": snippet[:80],
+                            "byte_span": cls._utf8_byte_span(orig_text, span.start, span.end),
+                            "bytes": len(snippet.encode("utf-8")),
+                        },
                     )
                 case _:
                     refused.append({"id": eid, "op": op_name, "target": target_id, "reason": "unsupported_op"})
@@ -794,6 +892,14 @@ class SvgSurgeon:
         before_nodes_sha: str = cls._canonical_untouched_hash(orig_nodes, changed_set)
         after_nodes_sha: str = cls._canonical_untouched_hash(new_nodes, changed_set)
         nodes_bit_exact: bool = (before_nodes_sha == after_nodes_sha) and (not removed_ids) and (not unexpected)
+        skip_for_preserved: set[str] = set(allowed_desc)
+        for cid in changed_set:
+            cinfo = orig_nodes.get(cid)
+            if cinfo:
+                for anc in cinfo.get("ancestors") or ():
+                    skip_for_preserved.add(anc)
+        preserved_ids: tuple[str, ...] = tuple(sorted(nid for nid in orig_nodes if nid not in skip_for_preserved))
+        prot_snapshots: tuple[str, ...] = cls._build_node_snapshots(orig_root, protected_ids, changed_ids)
 
         # Render 300 DPI white RGB preview PNG & scale viewBox coordinates to actual rendered pixel space
         fig_png_path: Path = out_dir / figure_png_name
@@ -856,6 +962,8 @@ class SvgSurgeon:
             untouched_nodes_bit_exact=nodes_bit_exact,
             parent_preserved_exact=parent_preserved_exact,
             raster_backend=raster_backend,
+            preserved_element_ids=preserved_ids,
+            protected_node_snapshots=prot_snapshots,
             edit_boxes=edit_boxes,
             protected_boxes=prot_boxes,
         )
